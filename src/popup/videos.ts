@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isLive, isMaster, parseMaster } from '../hls'
-import { HELPER, tabKey, type MediaEntry } from '../shared'
+import { HELPER, getSettings, tabKey, type MediaEntry } from '../shared'
 
 export interface Quality {
   url: string
@@ -81,12 +81,15 @@ const extOf = (url: string, contentType = '') =>
   TYPE_EXT[contentType] ??
   'mp4'
 
-const youtubeUrl = (url = '') => {
+const isX = (url: string) => /^(www\.|mobile\.)?(x|twitter)\.com$/.test(new URL(url).hostname)
+
+const helperUrl = (url = '') => {
   const u = new URL(url || 'about:blank')
   const watch =
     /(^|\.)youtube\.com$/.test(u.hostname) &&
     (u.pathname === '/watch' || u.pathname.startsWith('/shorts/'))
-  return watch || u.hostname === 'youtu.be' ? url : undefined
+  const post = isX(u.href) && /^\/[^/]+\/status\/\d+/.test(u.pathname)
+  return watch || post || u.hostname === 'youtu.be' ? url : undefined
 }
 
 interface YtInfo {
@@ -100,35 +103,74 @@ interface YtInfo {
 
 const ytCache = new Map<string, YtInfo>()
 
-async function youtubeCard(url: string, tabTitle: string): Promise<Card> {
-  const unavailable: Card = {
+const helperError = (x: boolean, useLogin: boolean, error?: string) => {
+  if (!error) return 'No downloadable video found'
+  if (/no video/i.test(error)) return 'No downloadable video in this post'
+  if (/authenticat|sign in|log ?in|login|sensitive|\bage\b/i.test(error)) {
+    const hint = useLogin ? '' : " (turn on 'Use my Chrome login' in Settings)"
+    return `${x ? 'X' : 'YouTube'} requires login for this video${hint}`
+  }
+  return error.replace(/^ERROR: (\[[^\]]+\] [^:]+: )?/, '')
+}
+
+async function helperCard(url: string, tabTitle: string): Promise<Card> {
+  const x = isX(url)
+  const unavailable = (note: string): Card => ({
     key: url,
     kind: 'stream',
     title: tabTitle,
     ext: '',
-    format: 'YT',
+    format: x ? 'X' : 'YT',
     qualities: [],
-    note: 'YouTube needs the Video Grabber helper (see Help).',
+    note,
+  })
+  const { useLogin } = await getSettings()
+  let info = ytCache.get(url)
+  if (!info) {
+    try {
+      info = (await chrome.runtime.sendNativeMessage(HELPER, {
+        type: 'info',
+        url,
+        useLogin,
+      })) as YtInfo
+    } catch {
+      return unavailable('Video Grabber helper is not installed (see Help).')
+    }
+    if (info?.heights?.length) ytCache.set(url, info)
   }
+  if (!info?.heights?.length) return unavailable(helperError(x, useLogin, info?.error))
+  return {
+    key: url,
+    kind: 'yt',
+    title: info.title ?? tabTitle,
+    ext: 'mp4',
+    format: x ? 'X' : 'YT',
+    qualities: info.heights.map((h) => ({ url, label: `${h}p`, height: h })),
+    thumb: info.thumbnail ?? (x ? undefined : `https://i.ytimg.com/vi/${info.id}/hqdefault.jpg`),
+    duration: info.duration,
+  }
+}
+
+// Runs inside the page, so it must stay self-contained.
+function playingPostUrl() {
+  const visibleArea = (v: HTMLVideoElement) => {
+    const r = v.getBoundingClientRect()
+    const w = Math.min(r.right, window.innerWidth) - Math.max(r.left, 0)
+    const h = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)
+    return w > 0 && h > 0 ? w * h : 0
+  }
+  const videos = Array.from(document.querySelectorAll('video')).filter((v) => visibleArea(v) > 0)
+  const best =
+    videos.find((v) => !v.paused) ?? videos.sort((a, b) => visibleArea(b) - visibleArea(a))[0]
+  return best?.closest('article')?.querySelector('a[href*="/status/"] time')?.closest('a')?.href
+}
+
+async function xPlayingPost(tabId: number) {
   try {
-    let info = ytCache.get(url)
-    if (!info) {
-      info = (await chrome.runtime.sendNativeMessage(HELPER, { type: 'info', url })) as YtInfo
-      if (info?.heights?.length) ytCache.set(url, info)
-    }
-    if (!info?.heights?.length) return unavailable
-    return {
-      key: url,
-      kind: 'yt',
-      title: info.title ?? tabTitle,
-      ext: 'mp4',
-      format: 'YT',
-      qualities: info.heights.map((h) => ({ url, label: `${h}p`, height: h })),
-      thumb: info.thumbnail ?? `https://i.ytimg.com/vi/${info.id}/hqdefault.jpg`,
-      duration: info.duration,
-    }
+    const [res] = await chrome.scripting.executeScript({ target: { tabId }, func: playingPostUrl })
+    return res?.result ?? undefined
   } catch {
-    return unavailable
+    // restricted or discarded tab: fall back to the normal flow
   }
 }
 
@@ -201,12 +243,18 @@ export function useVideos() {
 
     const sniffed = ((await chrome.storage.session.get(tabKey(tab.id)))[tabKey(tab.id)] ??
       []) as MediaEntry[]
-    const yt = youtubeUrl(tab.url)
-    if (yt) {
-      const card = await youtubeCard(yt, tab.title ?? 'YouTube video')
+    const onX = !!tab.url && isX(tab.url)
+    const post = helperUrl(tab.url) ?? (onX ? await xPlayingPost(tab.id) : undefined)
+    if (mine !== token.current) return
+    let lead: Card | undefined
+    if (post) {
+      const card = await helperCard(post, tab.title ?? 'video')
       if (mine !== token.current) return
-      setCards([card])
-      return setLoading(false)
+      if (card.kind === 'yt' || !isX(post)) {
+        setCards([card])
+        return setLoading(false)
+      }
+      lead = card
     }
     let scanned: Scanned[] = []
     try {
@@ -253,7 +301,7 @@ export function useVideos() {
       ]
     }
     if (mine !== token.current) return
-    setCards(next)
+    setCards(lead ? [lead, ...next] : next)
     setLoading(false)
   }, [])
 

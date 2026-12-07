@@ -137,6 +137,8 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (!kind) return
     if (referer) allowReferer(new URL(d.url).hostname, referer).catch(console.error)
     const size = Number(range?.[2] ?? header('content-length'))
+    // Tiny files are HLS fMP4 init segments (e.g. video.twimg.com), not playable videos.
+    if (kind === 'file' && size > 0 && size < 100 * 1024) return
     addEntry(d.tabId, {
       url: d.url,
       kind,
@@ -197,7 +199,7 @@ async function launch(job: Job) {
       const downloadId = await downloadAs(job.url, job.filename)
       await attachDownload(job.id, downloadId)
     } else if (job.kind === 'yt') {
-      launchYoutube(job)
+      await launchYoutube(job)
     } else {
       await ensureOffscreen()
       const { maxConcurrent } = await getSettings()
@@ -244,7 +246,8 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 })
 
 // An open native port keeps the service worker alive for the length of the download.
-function launchYoutube(job: Job) {
+async function launchYoutube(job: Job) {
+  const { useLogin } = await getSettings()
   const port = chrome.runtime.connectNative(HELPER)
   let finished = false
   port.onMessage.addListener((msg) => {
@@ -271,6 +274,7 @@ function launchYoutube(job: Job) {
     url: job.url,
     height: job.height,
     filename: job.filename,
+    useLogin,
   })
 }
 

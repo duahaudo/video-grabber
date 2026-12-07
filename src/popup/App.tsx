@@ -170,10 +170,10 @@ function HelperStatus() {
   return (
     <div className="flex flex-col gap-2 border-t border-white/10 pt-3">
       <div className="text-sm">
-        YouTube helper: <span className="text-neutral-400">{status}</span>
+        Helper (YouTube, X): <span className="text-neutral-400">{status}</span>
       </div>
       <button className={`${btn} self-start`} onClick={update} disabled={updating}>
-        {updating ? 'Updating…' : 'Update YouTube support'}
+        {updating ? 'Updating…' : 'Update yt-dlp'}
       </button>
     </div>
   )
@@ -213,6 +213,20 @@ function SettingsView({ onBack }: { onBack: () => void }) {
             onChange={(e) => save({ notifications: e.target.checked })}
           />
           Show notifications
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={settings.useLogin}
+              onChange={(e) => save({ useLogin: e.target.checked })}
+            />
+            Use my Chrome login
+          </span>
+          <span className="text-xs text-neutral-400">
+            Lets the helper download sensitive X posts and age-restricted YouTube videos. YouTube
+            tries without login first.
+          </span>
         </label>
         <label className="flex items-center justify-between gap-2">
           Max concurrent downloads
@@ -259,8 +273,9 @@ function HelpView({ onBack }: { onBack: () => void }) {
         <li>Reload the page and press play again if nothing shows up.</li>
         <li>Some videos are streamed as HLS. Pick the quality you want from the list.</li>
         <li>
-          YouTube needs the Video Grabber helper (run <code>helper/install.sh</code>, requires
-          yt-dlp). Age-restricted and members-only videos are not supported.
+          YouTube and X need the Video Grabber helper (run <code>helper/install.sh</code>, requires
+          yt-dlp). Age-restricted, members-only and private videos are not supported. On X, open the
+          post itself first.
         </li>
         <li>Sites that use DRM (Netflix, Spotify and similar) are not supported.</li>
       </ul>

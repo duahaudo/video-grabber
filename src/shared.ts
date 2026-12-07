@@ -12,10 +12,15 @@ export interface MediaEntry {
 
 export interface Settings {
   notifications: boolean
+  useLogin: boolean
   maxConcurrent: number
 }
 
-export const DEFAULT_SETTINGS: Settings = { notifications: true, maxConcurrent: 6 }
+export const DEFAULT_SETTINGS: Settings = {
+  notifications: true,
+  useLogin: true,
+  maxConcurrent: 6,
+}
 
 export async function getSettings(): Promise<Settings> {
   const { settings } = await chrome.storage.sync.get('settings')

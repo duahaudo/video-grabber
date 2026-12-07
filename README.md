@@ -7,7 +7,7 @@ A Chrome extension that finds videos on the page you are viewing and saves them 
 - Detects videos while you browse and shows them in the toolbar popup (the icon badge counts what was found).
 - Downloads HLS streams (`.m3u8`), including AES-128 encrypted, byte-range and fMP4 streams, and converts them to a single MP4 using mux.js.
 - Downloads direct video files (MP4, WebM, MOV, MKV).
-- Downloads YouTube videos through a small local helper that runs yt-dlp.
+- Downloads YouTube and X videos through a small local helper that runs yt-dlp.
 - Sends the page's Referer with its own requests, so videos on hotlink-protected CDNs still download.
 - Marks videos you already downloaded and lets you jump to the file.
 - Keeps a download history (last 200) with "show in folder".
@@ -25,9 +25,9 @@ npm run build
 
 Then open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the `dist` folder.
 
-## YouTube helper (optional, macOS)
+## YouTube and X helper (optional, macOS)
 
-YouTube cannot be downloaded by the extension alone. Install the helper once:
+YouTube and X cannot be downloaded by the extension alone (X splits picture and sound into separate streams). Install the helper once:
 
 ```sh
 brew install yt-dlp ffmpeg
@@ -35,6 +35,8 @@ helper/install.sh [extension-id]
 ```
 
 The extension id is shown on the extension's card in `chrome://extensions` (a 32-letter code). The script defaults to the id `caflfeinifhfflobjiendfnlndgopmbg`, so pass yours if it differs. The id changes if you load the extension from a different folder. Settings shows whether the helper is installed and can update yt-dlp.
+
+The "Use my Chrome login" setting (on by default) lets the helper use your Chrome login for sensitive X posts and for YouTube videos that need it (age-restricted, members-only); YouTube is tried without login first, and macOS asks once for Keychain access to "Chrome Safe Storage" (click Always Allow).
 
 The script writes a small launcher to `~/Library/Application Support/VideoGrabber/host.sh` and registers it with Chrome. Nothing inside the repository is modified. Re-run it if you move the repository or change the Python install.
 
@@ -44,7 +46,7 @@ The script writes a small launcher to `~/Library/Application Support/VideoGrabbe
 2. Click the Video Grabber icon. Each detected video appears as a card.
 3. Pick a quality, optionally rename the file, and press Download.
 4. Use the arrow next to Download to copy the URL instead.
-5. Files go to your Chrome downloads folder (YouTube: `~/Downloads`).
+5. Files go to your Chrome downloads folder (YouTube and X: `~/Downloads`). On X, open the post itself so the URL contains `/status/`.
 
 Nothing showing up? Open the "No video?" help in the popup footer.
 
@@ -53,7 +55,7 @@ Nothing showing up? Open the "No video?" help in the popup footer.
 - DRM-protected sites (Netflix, Spotify and similar) are not supported.
 - DASH (`.mpd`) streams are detected but can only be copied as a URL.
 - HLS streams with a separate audio playlist may download without sound; such qualities are labelled.
-- YouTube videos that need a login (age-restricted, members-only) are not supported.
+- X posts that are private or need a login, and posts with several videos, may not work.
 - HLS downloads are assembled in memory, so very large streams can fail.
 
 ## Development
